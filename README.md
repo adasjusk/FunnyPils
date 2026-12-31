@@ -1,10 +1,12 @@
 [![GitHub release](https://flat.badgen.net/github/release/adasjusk/FunnyPils)](https://github.com/adasjusk/FunnyPils/)
-[![LabAPI Version](https://flat.badgen.net/static/LabAPI%20Version/v1.1.7)](https://github.com/northwood-studios/LabAPI)
+[![LabAPI Version](https://flat.badgen.net/static/LabAPI%20Version/v2.0.0)](https://github.com/northwood-studios/LabAPI)
 [![License](https://flat.badgen.net/github/license/adasjusk/FunnyPils/)](https://github.com/adasjusk/FunnyPils/blob/main/LICENSE)
 # About FunnyPils
 The SCP-500 but redesigned to give funny effects similar to Chaos Theory server plugin (LabApi)<br>
-This plugin is used in Orange SCP server! 
-There is no config, but there is issue with it being created!<br>
+This plugin is used in OrangLT SCP server! 
+Effect chances, the leaky scientist settings and the steal range are in `config.yml`.<br>
+Items that do not fit in the inventory drop on the floor.<br>
+
 ### Good effects
 | EFFECT NAME        | CHANCE | DESCRIPTION                                     |
 |--------------------|--------|-------------------------------------------------|
@@ -36,8 +38,8 @@ There is no config, but there is issue with it being created!<br>
 |--------------------|--------|-------------------------------------------------|
 | SPAWN_ALLY         | 30     | Summons a spectator as an ally                  |
 | SWITCH_TEAM        | 25     | Switches player to the enemy team               |
-| STEAL_HEALTH       | 30     | Steals HP from up to 3 nearby enemies           |
-| VAMPIRE            | 18     | Drains 40 HP from all enemies + AHP lifesteal   |
+| STEAL_HEALTH       | 30     | Steals HP from up to 3 enemies within 20 m      |
+| VAMPIRE            | 18     | Drains 40 HP from enemies within 20 m + AHP     |
 
 ### Very OP (rare)
 | EFFECT NAME        | CHANCE | DESCRIPTION                                     |
@@ -66,4 +68,4 @@ There is no config, but there is issue with it being created!<br>
 | GLASS_CANNON       | 10     | 15 HP but a loaded Revolver                     |
 
 ### Leaky scientists
-Each round there is a **20%** chance (configurable) that all scientists become "leaky" — every **10 seconds** while alive they drop an SCP-500 pill on the floor.
+Each round there is a **20%** chance (configurable) that all scientists become "leaky" — every **10 seconds** while alive they drop an SCP-500 pill on the floor, up to **5** pills per player each round.

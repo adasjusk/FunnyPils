@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
+using InventorySystem.Items;
 using LabApi.Loader.Features.Plugins;
 using LabApi.Events.Handlers;
 using LabApi.Events.Arguments.PlayerEvents;
@@ -15,68 +17,79 @@ namespace SCP500FunnyP
         public bool IsEnabled { get; set; } = true;
         public int ScientistDropChance { get; set; } = 20;
         public float ScientistDropInterval { get; set; } = 10f;
+        [Description("Most pills one leaky scientist can drop in a round")]
+        public int ScientistMaxDrops { get; set; } = 5;
+        [Description("Meters around the player for STEAL_HEALTH and VAMPIRE")]
+        public float StealRange { get; set; } = 20f;
+        [Description("Effect chances. Bigger number = more often, 0 = never")]
+        public Dictionary<string, int> EffectChances { get; set; } = new Dictionary<string, int>
+        {
+            // neutral
+            ["NORMAL"] = 25,
+            // good
+            ["COCACOLA"] = 25,
+            ["HEALTH_BOOST"] = 50,
+            ["INCREASE_MAX_HP"] = 25,
+            ["GIVE_ITEMS"] = 20,
+            ["SPEED_BOOST"] = 40,
+            ["ARTIFICIAL_HEALTH"] = 20,
+            ["REGENERATION"] = 30,
+            ["ADRENALINE_RUSH"] = 30,
+            ["IRON_SKIN"] = 25,
+            ["CANDY_RUSH"] = 20,
+            ["MEDIC_KIT"] = 25,
+            // scp gifts
+            ["KEYCARD_O5"] = 8,
+            ["SCP127_GUN"] = 15,
+            ["SCP268"] = 10,
+            ["SCP2176"] = 8,
+            ["SCP018"] = 10,
+            ["SCP1853"] = 12,
+            // team / pvp
+            ["SPAWN_ALLY"] = 30,
+            ["SWITCH_TEAM"] = 25,
+            ["STEAL_HEALTH"] = 30,
+            ["VAMPIRE"] = 18,
+            // very OP (rare)
+            ["GODMODE"] = 5,
+            ["JUGGERNAUT"] = 7,
+            ["ARSENAL"] = 8,
+            ["O5_PACKAGE"] = 6,
+            ["SUPER_SPEED"] = 8,
+            // bad
+            ["POISONED"] = 25,
+            ["BLEEDING"] = 25,
+            ["ON_FIRE"] = 25,
+            ["CONCUSSION"] = 20,
+            ["BLINDED"] = 20,
+            ["SLOWED"] = 25,
+            ["ROOTED"] = 15,
+            ["EXHAUSTED"] = 20,
+            ["HEALTH_DRAIN"] = 20,
+            ["CORRODING"] = 8,
+            ["HEART_ATTACK"] = 6,
+            ["AMNESIA"] = 15,
+            ["GLASS_CANNON"] = 10,
+        };
     }
     public sealed class SCP500Chaos : Plugin<Config>
     {
         public override string Name => "SCP500Chaos";
         public override string Author => "adasjusk";
-        public override Version Version => new Version(2, 0, 0);
-        public override Version RequiredApiVersion => new Version(1, 1, 7);
+        public override Version Version => new Version(3, 0, 0);
+        public override Version RequiredApiVersion => new Version(LabApi.Features.LabApiProperties.CompiledVersion);
         public override string Description => "SCP-500 random-effects plugin";
         private readonly Random _rng = new Random();
         private readonly List<CoroutineHandle> _handles = new List<CoroutineHandle>();
+        private readonly Dictionary<string, int> _drops = new Dictionary<string, int>();
         private bool _sciDrop;
-        private readonly List<(string id, int w)> _effects = new List<(string, int)>
-        {
-            // neutral
-            ("NORMAL", 25),
-            // good
-            ("COCACOLA", 25),
-            ("HEALTH_BOOST", 50),
-            ("INCREASE_MAX_HP", 25),
-            ("GIVE_ITEMS", 20),
-            ("SPEED_BOOST", 40),
-            ("ARTIFICIAL_HEALTH", 20),
-            ("REGENERATION", 30),
-            ("ADRENALINE_RUSH", 30),
-            ("IRON_SKIN", 25),
-            ("CANDY_RUSH", 20),
-            ("MEDIC_KIT", 25),
-            // scp gifts
-            ("KEYCARD_O5", 8),
-            ("SCP127_GUN", 15),
-            ("SCP268", 10),
-            ("SCP2176", 8),
-            ("SCP018", 10),
-            ("SCP1853", 12),
-            // team / pvp
-            ("SPAWN_ALLY", 30),
-            ("SWITCH_TEAM", 25),
-            ("STEAL_HEALTH", 30),
-            ("VAMPIRE", 18),
-            // very OP (rare)
-            ("GODMODE", 5),
-            ("JUGGERNAUT", 7),
-            ("ARSENAL", 8),
-            ("O5_PACKAGE", 6),
-            ("SUPER_SPEED", 8),
-            // bad
-            ("POISONED", 25),
-            ("BLEEDING", 25),
-            ("ON_FIRE", 25),
-            ("CONCUSSION", 20),
-            ("BLINDED", 20),
-            ("SLOWED", 25),
-            ("ROOTED", 15),
-            ("EXHAUSTED", 20),
-            ("HEALTH_DRAIN", 20),
-            ("CORRODING", 8),
-            ("HEART_ATTACK", 6),
-            ("AMNESIA", 15),
-            ("GLASS_CANNON", 10)
-        };
         public override void Enable()
         {
+            if (!Config.IsEnabled)
+            {
+                Logger.Warn("SCP500Chaos is disabled in the config.");
+                return;
+            }
             Logger.Info("Enabling plugin...");
             PlayerEvents.UsedItem += OnItemUsed;
             PlayerEvents.Spawned += OnSpawned;
@@ -95,6 +108,7 @@ namespace SCP500FunnyP
         private void OnRoundStarted()
         {
             KillRoutines();
+            _drops.Clear();
             _sciDrop = _rng.Next(100) < Config.ScientistDropChance;
             if (_sciDrop)
                 Logger.Info("SCP-500: leaky scientists are active this round.");
@@ -128,6 +142,11 @@ namespace SCP500FunnyP
                     yield break;
                 if (player == null || !player.IsAlive || player.Role != RoleTypeId.Scientist)
                     yield break;
+                string id = player.UserId ?? string.Empty;
+                _drops.TryGetValue(id, out int dropped);
+                if (dropped >= Config.ScientistMaxDrops)
+                    yield break;
+                _drops[id] = dropped + 1;
                 try
                 {
                     var pos = player.Position + new UnityEngine.Vector3(0f, 0.4f, 0f);
@@ -152,16 +171,13 @@ namespace SCP500FunnyP
             {
                 if (ev?.Player == null || ev.UsableItem == null)
                     return;
-                var itemClassName = ev.UsableItem.GetType().Name;
-                if (!itemClassName.Contains("Scp500") && !itemClassName.Contains("500"))
+                if (ev.UsableItem.Type != ItemType.SCP500)
                     return;
                 string effect = GetWeightedEffect();
                 ApplyEffect(ev.Player, effect);
             }
             catch (Exception ex)
-            {
-                Logger.Error($"Error in OnItemUsed: {ex}");
-            }
+            {Logger.Error($"Error in OnItemUsed: {ex}");}
         }
         private void ApplyEffect(Player player, string effect)
         {
@@ -173,7 +189,7 @@ namespace SCP500FunnyP
                         player.SendBroadcast("SCP-500: Nothing unusual happened, you got same effect.", 3);
                         break;
                     case "COCACOLA":
-                        player.AddItem(ItemType.SCP207);
+                        GiveItem(player, ItemType.SCP207);
                         player.SendBroadcast("Fizzy! You feel energized!", 5);
                         break;
                     case "HEALTH_BOOST":
@@ -186,8 +202,8 @@ namespace SCP500FunnyP
                         player.SendBroadcast("You feel stronger! Maximum health increased by 100!", 5);
                         break;
                     case "GIVE_ITEMS":
-                        player.AddItem(ItemType.Medkit);
-                        player.AddItem(ItemType.Painkillers);
+                        GiveItem(player, ItemType.Medkit);
+                        GiveItem(player, ItemType.Painkillers);
                         player.SendBroadcast("SCP-500: You found valuable supplies!", 5);
                         break;
                     case "SPEED_BOOST":
@@ -203,7 +219,7 @@ namespace SCP500FunnyP
                         player.SendBroadcast("SCP-500: Your wounds slowly close over time!", 5);
                         break;
                     case "ADRENALINE_RUSH":
-                        player.AddItem(ItemType.Adrenaline);
+                        GiveItem(player, ItemType.Adrenaline);
                         SafeEffect<CustomPlayerEffects.Invigorated>(player, 1, 30f);
                         SafeEffect<CustomPlayerEffects.MovementBoost>(player, 20, 20f);
                         player.SendBroadcast("SCP-500: Adrenaline floods your veins!", 5);
@@ -218,30 +234,30 @@ namespace SCP500FunnyP
                         player.SendBroadcast("SCP-500: A rush of sugar takes over you!", 5);
                         break;
                     case "MEDIC_KIT":
-                        player.AddItem(ItemType.Medkit);
-                        player.AddItem(ItemType.Adrenaline);
-                        player.AddItem(ItemType.Painkillers);
+                        GiveItem(player, ItemType.Medkit);
+                        GiveItem(player, ItemType.Adrenaline);
+                        GiveItem(player, ItemType.Painkillers);
                         player.ArtificialHealth = Math.Min(player.ArtificialHealth + 25f, player.MaxArtificialHealth);
                         player.SendBroadcast("SCP-500: A full field medic kit!", 5);
                         break;
                     case "KEYCARD_O5":
-                        player.AddItem(ItemType.KeycardO5);
+                        GiveItem(player, ItemType.KeycardO5);
                         player.SendBroadcast("SCP-500: You found an O5 Council keycard!", 5);
                         break;
                     case "SCP127_GUN":
-                        player.AddItem(ItemType.GunSCP127);
+                        GiveItem(player, ItemType.GunSCP127);
                         player.SendBroadcast("SCP-500: You found a powerful weapon!", 5);
                         break;
                     case "SCP268":
-                        player.AddItem(ItemType.SCP268);
+                        GiveItem(player, ItemType.SCP268);
                         player.SendBroadcast("SCP-500: You found SCP-268! Wear it to become invisible!", 5);
                         break;
                     case "SCP2176":
-                        player.AddItem(ItemType.SCP2176);
+                        GiveItem(player, ItemType.SCP2176);
                         player.SendBroadcast("SCP-500: You found SCP-2176! Ghostly light!", 5);
                         break;
                     case "SCP018":
-                        player.AddItem(ItemType.SCP018);
+                        GiveItem(player, ItemType.SCP018);
                         player.SendBroadcast("SCP-500: You found SCP-018! The super ball!", 5);
                         break;
                     case "SCP1853":
@@ -270,10 +286,10 @@ namespace SCP500FunnyP
                         ApplyArsenal(player);
                         break;
                     case "O5_PACKAGE":
-                        player.AddItem(ItemType.KeycardO5);
-                        player.AddItem(ItemType.SCP268);
-                        player.AddItem(ItemType.SCP207);
-                        player.AddItem(ItemType.Adrenaline);
+                        GiveItem(player, ItemType.KeycardO5);
+                        GiveItem(player, ItemType.SCP268);
+                        GiveItem(player, ItemType.SCP207);
+                        GiveItem(player, ItemType.Adrenaline);
                         player.SendBroadcast("SCP-500: O5 emergency package delivered!", 6);
                         break;
                     case "SUPER_SPEED":
@@ -335,7 +351,7 @@ namespace SCP500FunnyP
                     case "GLASS_CANNON":
                         player.MaxHealth = 15f;
                         player.Health = 15f;
-                        player.AddItem(ItemType.GunRevolver);
+                        GiveItem(player, ItemType.GunRevolver);
                         player.AddAmmo(ItemType.Ammo44cal, 50);
                         player.SendBroadcast("SCP-500: Glass cannon! Huge firepower, paper skin!", 6);
                         break;
@@ -349,23 +365,32 @@ namespace SCP500FunnyP
                 Logger.Error($"Error applying effect '{effect}': {ex}");
             }
         }
+        private static void GiveItem(Player player, ItemType type)
+        {
+            if (player.AddItem(type) != null)
+                return;
+            var pickup = Pickup.Create(type, player.Position, UnityEngine.Quaternion.identity);
+            if (pickup != null && !pickup.IsSpawned)
+                pickup.Spawn();
+        }
+        private bool CanSteal(Player player, Player target)
+        {
+            return target != player && target.IsAlive && target.Team != player.Team && target.Health > 1f
+                && UnityEngine.Vector3.Distance(player.Position, target.Position) <= Config.StealRange;
+        }
         private void SafeEffect<T>(Player player, byte intensity, float duration) where T : CustomPlayerEffects.StatusEffectBase
         {
             try
-            {
-                player.EnableEffect<T>(intensity, duration);
-            }
+            {player.EnableEffect<T>(intensity, duration);}
             catch (Exception ex)
-            {
-                Logger.Error($"Failed to apply effect {typeof(T).Name}: {ex.Message}");
-            }
+            {Logger.Error($"Failed to apply effect {typeof(T).Name}: {ex.Message}");}
         }
         private void ApplyGodmode(Player player)
         {
             player.MaxHealth = 500f;
             player.Health = 500f;
             player.ArtificialHealth = player.MaxArtificialHealth;
-            SafeEffect<CustomPlayerEffects.DamageReduction>(player, 200, 60f);
+            SafeEffect<CustomPlayerEffects.DamageReduction>(player, 180, 60f);
             SafeEffect<CustomPlayerEffects.MovementBoost>(player, 30, 60f);
             SafeEffect<CustomPlayerEffects.Invigorated>(player, 1, 60f);
             player.SendBroadcast("SCP-500: YOU ARE A GOD! 500 HP and near invincibility!", 7);
@@ -376,19 +401,19 @@ namespace SCP500FunnyP
             player.Health = player.MaxHealth;
             SafeEffect<CustomPlayerEffects.BodyshotReduction>(player, 100, 60f);
             SafeEffect<CustomPlayerEffects.DamageReduction>(player, 60, 60f);
-            player.AddItem(ItemType.GunLogicer);
+            GiveItem(player, ItemType.GunLogicer);
             player.AddAmmo(ItemType.Ammo762x39, 300);
             player.SendBroadcast("SCP-500: JUGGERNAUT! Massive health and a heavy gun!", 7);
         }
         private void ApplyArsenal(Player player)
         {
-            player.AddItem(ItemType.GunE11SR);
+            GiveItem(player, ItemType.GunE11SR);
             player.AddAmmo(ItemType.Ammo556x45, 200);
-            player.AddItem(ItemType.GunRevolver);
+            GiveItem(player, ItemType.GunRevolver);
             player.AddAmmo(ItemType.Ammo44cal, 50);
-            player.AddItem(ItemType.GrenadeHE);
-            player.AddItem(ItemType.Medkit);
-            player.AddItem(ItemType.Adrenaline);
+            GiveItem(player, ItemType.GrenadeHE);
+            GiveItem(player, ItemType.Medkit);
+            GiveItem(player, ItemType.Adrenaline);
             player.SendBroadcast("SCP-500: Full arsenal unlocked!", 6);
         }
         private void ApplyVampire(Player player)
@@ -397,11 +422,9 @@ namespace SCP500FunnyP
             int hit = 0;
             foreach (var target in Player.List)
             {
-                if (target == player || target.Team == player.Team || !target.IsAlive)
+                if (!CanSteal(player, target))
                     continue;
                 float stolen = Math.Min(40f, target.Health - 1f);
-                if (stolen <= 0f)
-                    continue;
                 target.Health -= stolen;
                 totalStolen += stolen;
                 hit++;
@@ -413,9 +436,7 @@ namespace SCP500FunnyP
                 player.SendBroadcast($"SCP-500: VAMPIRE! Drained {totalStolen:0} HP from {hit} enemies!", 6);
             }
             else
-            {
-                player.SendBroadcast("SCP-500: No blood to drain nearby...", 3);
-            }
+            {player.SendBroadcast("SCP-500: No blood to drain nearby...", 3);}
         }
         private void ApplySpawnAlly(Player player)
         {
@@ -459,9 +480,7 @@ namespace SCP500FunnyP
                 player.SendBroadcast("Your allegiance has been shifted!", 5);
             }
             else
-            {
-                player.SendBroadcast("Your allegiance remains unchanged.", 3);
-            }
+            {player.SendBroadcast("Your allegiance remains unchanged.", 3);}
         }
         private void ApplyStealHealth(Player player, float perTarget, int maxTargets)
         {
@@ -469,11 +488,11 @@ namespace SCP500FunnyP
             int targetsAffected = 0;
             foreach (var target in Player.List)
             {
-                if (target == player || target.Team == player.Team || !target.IsAlive)
+                if (!CanSteal(player, target))
                     continue;
                 if (targetsAffected < maxTargets)
                 {
-                    float stealAmount = Math.Min(perTarget, target.Health);
+                    float stealAmount = Math.Min(perTarget, target.Health - 1f);
                     target.Health -= stealAmount;
                     totalStolen += stealAmount;
                     targetsAffected++;
@@ -485,9 +504,7 @@ namespace SCP500FunnyP
                 player.SendBroadcast($"You siphoned {totalStolen:0} health from {targetsAffected} enemies!", 4);
             }
             else
-            {
-                player.SendBroadcast("No enemies were in range to siphon health from.", 3);
-            }
+            {player.SendBroadcast("No enemies were in range to siphon health from.", 3);}
         }
         private void ApplySpeedBoost(Player player)
         {
@@ -496,14 +513,15 @@ namespace SCP500FunnyP
         }
         private string GetWeightedEffect()
         {
-            int total = _effects.Sum(e => e.w);
-            int roll = _rng.Next(total);
-            int cum = 0;
-            foreach (var (id, w) in _effects)
+            var effects = (Config.EffectChances ?? new Dictionary<string, int>()).Where(e => e.Value > 0).ToList();
+            if (effects.Count == 0)
+                return "NORMAL";
+            int roll = _rng.Next(effects.Sum(e => e.Value));
+            foreach (var effect in effects)
             {
-                cum += w;
-                if (roll < cum)
-                    return id;
+                roll -= effect.Value;
+                if (roll < 0)
+                    return effect.Key;
             }
-            return _effects[0].id;
+            return "NORMAL";
 }   }   }
